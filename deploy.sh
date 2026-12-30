@@ -14,11 +14,20 @@ SITE_URL="https://propreourienauto.fr"
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Hostinger n'accepte plus que le FTP chiffré à partir du 06/01/2027 : TLS obligatoire.
+# Le certificat de ses serveurs est au nom *.hstgr.io : on se connecte à FTP_HOST sous ce
+# nom-là, donc le certificat reste vérifié. Ne jamais ajouter -k. Autre hébergeur : mettre FTP_HOST.
+# TLS 1.2 : en 1.3, le curl du Mac coupe trop tôt et le serveur annule l'envoi (erreur 426).
+FTP_TLS_NAME="ftp.hstgr.io"
+ftps() {
+  printf 'user = "%s"\n' "$(printf '%s:%s' "$FTP_USER" "$FTP_PASS" | sed 's/[\\"]/\\&/g')" |
+    curl -K - -sS --ssl-reqd --tls-max 1.2 --connect-to "$FTP_TLS_NAME:21:$FTP_HOST:21" --connect-timeout 20 --retry 2 "$@"
+}
+
 upload() {
   local file="$1"
   local remote="$2"
-  curl -T "$file" "ftp://$FTP_HOST/$remote" --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs -s
-  if [ $? -eq 0 ]; then
+  if ftps -T "$file" --ftp-create-dirs "ftp://$FTP_TLS_NAME/$remote"; then
     echo "  ✓ $remote"
   else
     echo "  ✗ FAILED: $remote"
